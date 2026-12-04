@@ -13,6 +13,7 @@ Current Features
 - MQTT diagnostics — test MQTT 3.1.1 broker connectivity, including TLS connections.
 - Custom CA support — provide a trusted CA certificate for TLS and MQTT checks.
 - Automated tests — validate core functionality and CLI behavior.
+- JSON output — generate standardized machine-readable diagnostic reports for all commands.
 
 Requirements
 
@@ -71,6 +72,42 @@ Use "--help" on the main command or an individual subcommand to see available op
 
 netprobe --help
 netprobe mqtt --help
+
+JSON Output
+
+All diagnostic commands support the "--json" option:
+
+- netprobe dns example.com --json
+- netprobe http https://example.com --json
+- netprobe tls example.com --json
+- netprobe mqtt test.mosquitto.org --json
+- netprobe scan example.com --json
+
+JSON reports use a standardized structure:
+
+{
+  "tool": "netprobe",
+  "version": "0.1.0",
+  "command": "http",
+  "target": "https://example.com",
+  "success": true,
+  "result": {},
+  "error": null,
+  "error_code": null
+}
+
+The "result" field contains command-specific diagnostic information.
+
+The "success" field indicates whether the diagnostic completed successfully:
+- DNS, HTTP and TLS checks report whether their respective checks succeeded.
+- MQTT reports whether a valid MQTT broker response was received. A broker rejection is still a valid response.
+- TCP scans report success when scan results are available. Individual port states are reported separately.
+
+Latency values are expressed in milliseconds and rounded to two decimal places in JSON reports.
+
+The CLI returns:
+- Exit code 0 when the diagnostic succeeds.
+- Exit code 1 when the diagnostic fails.
 
 TLS Certificate Verification
 

@@ -8,6 +8,7 @@ from netprobe.http import check_http
 from netprobe.mqtt import check_mqtt
 from netprobe.scanner import scan_ports
 from netprobe.tls import check_tls
+from netprobe.output import build_json_report
 
 
 def parse_ports(value: str) -> list[int]:
@@ -27,6 +28,28 @@ def parse_ports(value: str) -> list[int]:
         raise argparse.ArgumentTypeError("Ports must be between 1 and 65535")
 
     return ports
+
+
+def print_json_result(
+    command: str,
+    target: str,
+    result: object,
+    success: bool,
+    error: str | None = None,
+    error_code: int | None = None,
+) -> None:
+    """Print a standardized JSON diagnostic report."""
+
+    print(
+        build_json_report(
+            command=command,
+            target=target,
+            result=result,
+            success=success,
+            error=error,
+            error_code=error_code,
+        )
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -58,6 +81,11 @@ def main(argv: list[str] | None = None) -> int:
         default=1.0,
         help="Connection timeout in seconds (default: 1.0)",
     )
+    scan_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Output results as JSON",
+    )
 
 
     dns_parser = subparsers.add_parser(
@@ -67,6 +95,11 @@ def main(argv: list[str] | None = None) -> int:
     dns_parser.add_argument(
         "host",
         help="Target hostname or IP address",
+    )
+    dns_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Output results as JSON",
     )
 
 
@@ -84,35 +117,41 @@ def main(argv: list[str] | None = None) -> int:
         default=5.0,
         help="Request timeout in seconds (default: 5.0)",
     )
+    http_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Output results as JSON",
+    )
 
 
     tls_parser = subparsers.add_parser(
         "tls",
         help="Check TLS connection and certificate",
     )
-
     tls_parser.add_argument(
         "host",
         help="Target hostname",
     )
-
     tls_parser.add_argument(
         "--port",
         type=int,
         default=443,
         help="Target TCP port (default: 443)",
     )
-
     tls_parser.add_argument(
         "--timeout",
         type=float,
         default=5.0,
         help="Connection timeout in seconds (default: 5.0)",
     )
-
     tls_parser.add_argument(
         "--cafile",
         help="Path to a custom CA certificate file",
+    )
+    tls_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Output results as JSON",
     )
 
 
@@ -120,35 +159,35 @@ def main(argv: list[str] | None = None) -> int:
         "mqtt",
         help="Check MQTT broker connectivity",
     )
-
     mqtt_parser.add_argument(
         "host",
         help="MQTT broker hostname or IP address",
     )
-
     mqtt_parser.add_argument(
         "--port",
         type=int,
         default=None,
         help="Target TCP port (default: 1883, or 8883 with TLS)",
     )
-
     mqtt_parser.add_argument(
         "--timeout",
         type=float,
         default=5.0,
         help="Connection timeout in seconds (default: 5.0)",
     )
-
     mqtt_parser.add_argument(
         "--tls",
         action="store_true",
         help="Enable TLS encryption",
     )
-
     mqtt_parser.add_argument(
         "--cafile",
         help="Path to a custom CA certificate file",
+    )
+    mqtt_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Output results as JSON",
     )
 
 
@@ -163,6 +202,18 @@ def main(argv: list[str] | None = None) -> int:
             )
         except ValueError as exc:
             parser.error(str(exc))
+
+        if args.json:
+            success = result.status_code is not None
+
+            print_json_result(
+                command="http",
+                target=args.url,
+                result=result,
+                success=success,
+                error=result.error,
+            )
+            return 0 if success else 1
 
         print(f"\nNetProbe - HTTP check: {result.url}\n")
 
@@ -186,6 +237,19 @@ def main(argv: list[str] | None = None) -> int:
             result = lookup_host(args.host)
         except ValueError as exc:
             parser.error(str(exc))
+
+        if args.json:
+            success = result.error is None
+
+            print_json_result(
+                command="dns",
+                target=args.host,
+                result=result,
+                success=success,
+                error=result.error,
+                error_code=result.error_code,
+            )
+            return 0 if success else 1
 
         print(f"\nNetProbe - DNS lookup: {result.host}\n")
 
@@ -222,6 +286,17 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             parser.error(str(exc))
 
+        if args.json:
+            success = bool(results)
+
+            print_json_result(
+                command="scan",
+                target=args.host,
+                result=results,
+                success=success,
+            )
+            return 0 if success else 1
+
         print(f"\nNetProbe - TCP scan: {args.host}\n")
         print(f"{'PORT':<8} {'ADDRESS':<40} {'STATE':<14} {'LATENCY':>10}")
         print("-" * 76)
@@ -254,6 +329,19 @@ def main(argv: list[str] | None = None) -> int:
             )
         except ValueError as exc:
             parser.error(str(exc))
+
+        if args.json:
+            success = result.error is None
+
+            print_json_result(
+                command="tls",
+                target=f"{args.host}:{args.port}",
+                result=result,
+                success=success,
+                error=result.error,
+                error_code=result.error_code,
+            )
+            return 0 if success else 1
 
         print(f"\nNetProbe - TLS check: {result.host}:{result.port}\n")
 
@@ -292,6 +380,19 @@ def main(argv: list[str] | None = None) -> int:
             )
         except ValueError as exc:
             parser.error(str(exc))
+
+        if args.json:
+            success = result.error is None and result.return_code is not None
+
+            print_json_result(
+                command="mqtt",
+                target=f"{result.host}:{result.port}",
+                result=result,
+                success=success,
+                error=result.error,
+                error_code=result.error_code,
+            )
+            return 0 if success else 1
 
         print(
             f"\nNetProbe - MQTT check: "
