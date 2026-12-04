@@ -79,6 +79,7 @@ def check_tls(
     host: str,
     port: int = 443,
     timeout: float = 5.0,
+    cafile: str | None = None,
 ) -> TLSResult:
     """Establish a verified TLS connection and inspect its certificate."""
 
@@ -87,7 +88,10 @@ def check_tls(
     start_time = time.perf_counter()
 
     try:
-        context = ssl.create_default_context()
+        context = ssl.create_default_context(cafile=cafile)
+
+        if cafile is not None:
+            context.verify_flags &= ~ssl.VERIFY_X509_STRICT
 
         with socket.create_connection(
             (host, port),

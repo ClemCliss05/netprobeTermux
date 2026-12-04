@@ -38,7 +38,7 @@ def test_check_tls_success(monkeypatch):
     )
     monkeypatch.setattr(
         "netprobe.tls.ssl.create_default_context",
-        lambda: context,
+        lambda cafile=None: context,
     )
 
     result = check_tls("example.com")
@@ -84,7 +84,7 @@ def test_check_tls_certificate_error(monkeypatch):
     )
     monkeypatch.setattr(
         "netprobe.tls.ssl.create_default_context",
-        lambda: context,
+        lambda cafile=None: context,
     )
 
     result = check_tls("example.com")
@@ -110,3 +110,24 @@ def test_check_tls_invalid_parameters(host, port, timeout):
     with pytest.raises(ValueError):
         check_tls(host, port, timeout)
 
+
+def test_check_tls_keeps_strict_mode_without_custom_cafile(monkeypatch):
+    context = MagicMock()
+    context.verify_flags = ssl.VERIFY_X509_STRICT
+
+    monkeypatch.setattr(
+        "netprobe.tls.ssl.create_default_context",
+        lambda cafile=None: context,
+    )
+
+    def raise_connection_error(*args, **kwargs):
+        raise OSError("Connection refused")
+
+    monkeypatch.setattr(
+        "netprobe.tls.socket.create_connection",
+        raise_connection_error,
+    )
+
+    check_tls("example.com", cafile=None)
+
+    assert context.verify_flags & ssl.VERIFY_X509_STRICT

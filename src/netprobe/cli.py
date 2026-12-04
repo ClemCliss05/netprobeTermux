@@ -5,6 +5,7 @@ import argparse
 
 from netprobe.dns import lookup_host
 from netprobe.http import check_http
+from netprobe.mqtt import check_mqtt
 from netprobe.scanner import scan_ports
 from netprobe.tls import check_tls
 
@@ -109,6 +110,47 @@ def main(argv: list[str] | None = None) -> int:
         help="Connection timeout in seconds (default: 5.0)",
     )
 
+    tls_parser.add_argument(
+        "--cafile",
+        help="Path to a custom CA certificate file",
+    )
+
+
+    mqtt_parser = subparsers.add_parser(
+        "mqtt",
+        help="Check MQTT broker connectivity",
+    )
+
+    mqtt_parser.add_argument(
+        "host",
+        help="MQTT broker hostname or IP address",
+    )
+
+    mqtt_parser.add_argument(
+        "--port",
+        type=int,
+        default=None,
+        help="Target TCP port (default: 1883, or 8883 with TLS)",
+    )
+
+    mqtt_parser.add_argument(
+        "--timeout",
+        type=float,
+        default=5.0,
+        help="Connection timeout in seconds (default: 5.0)",
+    )
+
+    mqtt_parser.add_argument(
+        "--tls",
+        action="store_true",
+        help="Enable TLS encryption",
+    )
+
+    mqtt_parser.add_argument(
+        "--cafile",
+        help="Path to a custom CA certificate file",
+    )
+
 
     args = parser.parse_args(argv)
 
@@ -139,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
         print()
 
 
-    if args.command == "dns":
+    elif args.command == "dns":
         try:
             result = lookup_host(args.host)
         except ValueError as exc:
@@ -170,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
         print()
 
 
-    if args.command == "scan":
+    elif args.command == "scan":
         try:
             results = scan_ports(
                 args.host,
@@ -202,12 +244,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"\n{len(results)} connection result(s)\n")
 
 
-    if args.command == "tls":
+    elif args.command == "tls":
         try:
             result = check_tls(
                 args.host,
                 port=args.port,
                 timeout=args.timeout,
+                cafile=args.cafile,
             )
         except ValueError as exc:
             parser.error(str(exc))
@@ -229,6 +272,49 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Not before: {result.not_before}")
             print(f"Not after: {result.not_after}")
             print(f"Days remaining: {result.days_remaining}")
+
+        print(f"Connection time: {result.latency_ms:.2f} ms\n")
+
+
+    elif args.command == "mqtt":
+        port = args.port
+
+        if port is None:
+            port = 8883 if args.tls else 1883
+
+        try:
+            result = check_mqtt(
+                args.host,
+                port=port,
+                timeout=args.timeout,
+                use_tls=args.tls,
+                cafile=args.cafile,
+            )
+        except ValueError as exc:
+            parser.error(str(exc))
+
+        print(
+            f"\nNetProbe - MQTT check: "
+            f"{result.host}:{result.port}\n"
+        )
+
+        print(f"Transport: {'TLS' if result.use_tls else 'TCP'}")
+
+        if result.error:
+            print("Status: FAILED")
+            print(f"Error: {result.error}")
+
+            if result.error_code is not None:
+                print(f"Error code: {result.error_code}")
+
+        elif result.accepted:
+            print("Status: ACCEPTED")
+            print(f"Broker response: {result.return_message}")
+
+        else:
+            print("Status: REJECTED")
+            print(f"Return code: {result.return_code}")
+            print(f"Broker response: {result.return_message}")
 
         print(f"Connection time: {result.latency_ms:.2f} ms\n")
 
